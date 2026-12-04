@@ -106,7 +106,7 @@ export function JourneyTrack({
       <div className="pt-6">
         <div className="relative">
           <div
-            className="hidden md:block absolute top-5 left-8 right-8 h-1 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden"
+            className="hidden md:block absolute top-5 left-8 right-8 z-0 h-1 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden"
             aria-hidden="true"
           >
             <div
@@ -127,12 +127,12 @@ export function JourneyTrack({
                 <li
                   key={stage.id}
                   aria-current={isCurrent ? "step" : undefined}
-                  className={`relative rounded-lg p-4 transition-colors ${
+                  className={`relative z-[1] rounded-lg p-4 transition-colors ${
                     isCurrent
-                      ? "bg-teal-50/90 dark:bg-teal-950/50 ring-1 ring-teal-700 dark:ring-teal-400"
+                      ? "bg-[#F0FDFA] dark:bg-[#0B2E36] ring-1 ring-teal-700 dark:ring-teal-400"
                       : isCompleted
-                        ? "bg-slate-50 dark:bg-slate-900/60"
-                        : "bg-slate-50/70 dark:bg-slate-900/35"
+                        ? "bg-slate-50 dark:bg-slate-900"
+                        : "bg-[#F8FAFC] dark:bg-[#0F1E33]"
                   }`}
                 >
                   <div className="flex items-center gap-3 mb-2.5">

@@ -90,7 +90,7 @@ export function ProgressChart({ history }: ProgressChartProps) {
             <svg
               viewBox={`0 0 ${width} ${height}`}
               className="w-full h-44 min-w-[320px]"
-              role="img"
+              role="group"
               aria-label={`Line chart showing readiness score progression from ${history[0].readiness} to ${history[history.length - 1].readiness} out of 100 across ${history.length} checkpoints.`}
             >
               <defs>
