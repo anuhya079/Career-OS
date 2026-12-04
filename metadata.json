@@ -1,0 +1,6 @@
+{
+  "name": "CareerOS",
+  "description": "An AI-powered career operating system guiding college students from first year to placement through connected skill gap analysis, personalized roadmaps, resume reviews, and mock interviews.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
