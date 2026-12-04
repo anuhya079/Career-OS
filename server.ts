@@ -28,7 +28,10 @@ function safeParseJson<T>(rawText: string | undefined): T | null {
   if (!rawText) return null;
   let cleaned = rawText.trim();
   if (cleaned.startsWith("```")) {
-    cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+    cleaned = cleaned
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/```\s*$/i, "")
+      .trim();
   }
   try {
     return JSON.parse(cleaned) as T;
@@ -121,7 +124,9 @@ Keep explanations clear, encouraging, and grounded in what college students actu
       }>(response.text);
 
       if (!parsed || !Array.isArray(parsed.suggestions) || parsed.suggestions.length === 0) {
-        return res.status(502).json({ error: "Received invalid format from AI. Using local suggestions." });
+        return res
+          .status(502)
+          .json({ error: "Received invalid format from AI. Using local suggestions." });
       }
 
       return res.json(parsed);
@@ -235,7 +240,9 @@ Rules:
       }>(response.text);
 
       if (!parsed || !Array.isArray(parsed.blocks) || parsed.blocks.length === 0) {
-        return res.status(502).json({ error: "AI returned an unexpected format. Using rule-based roadmap." });
+        return res
+          .status(502)
+          .json({ error: "AI returned an unexpected format. Using rule-based roadmap." });
       }
 
       return res.json(parsed);
@@ -258,7 +265,9 @@ Rules:
 
     const { resumeText, targetRole, weakestSkills, strongSkills } = req.body ?? {};
     if (!resumeText || typeof resumeText !== "string" || resumeText.trim().length < 30) {
-      return res.status(400).json({ error: "Please paste at least a short resume draft (30+ characters)." });
+      return res
+        .status(400)
+        .json({ error: "Please paste at least a short resume draft (30+ characters)." });
     }
 
     try {
@@ -316,7 +325,9 @@ Provide:
       }>(response.text);
 
       if (!parsed || typeof parsed.score !== "number" || !Array.isArray(parsed.rewrites)) {
-        return res.status(502).json({ error: "AI returned invalid JSON. Showing keyword-based resume review." });
+        return res
+          .status(502)
+          .json({ error: "AI returned invalid JSON. Showing keyword-based resume review." });
       }
 
       parsed.score = Math.max(0, Math.min(100, Math.round(parsed.score)));
@@ -348,7 +359,12 @@ Provide:
 Question focus mode: ${String(mode || "mixed")} (if mixed, balance technical and behavioural; emphasise weakest skills).
 Student's weakest skills right now: ${(Array.isArray(weakestSkills) ? weakestSkills : []).join(", ") || "Core fundamentals"}
 Avoid repeating these previous questions:
-${(Array.isArray(previousQuestions) ? previousQuestions : []).slice(-6).map((q: string) => `- ${q}`).join("\n") || "None yet"}
+${
+  (Array.isArray(previousQuestions) ? previousQuestions : [])
+    .slice(-6)
+    .map((q: string) => `- ${q}`)
+    .join("\n") || "None yet"
+}
 
 Return one crisp, realistic question suitable for a college internship or entry-level placement interview, plus the target skill it tests and a short hint. Never invent company names or salary details.`,
         config: {
@@ -379,14 +395,17 @@ Return one crisp, realistic question suitable for a college internship or entry-
       }>(response.text);
 
       if (!parsed || !parsed.question) {
-        return res.status(502).json({ error: "AI returned an invalid question. Loaded a fallback question." });
+        return res
+          .status(502)
+          .json({ error: "AI returned an invalid question. Loaded a fallback question." });
       }
 
       return res.json(parsed);
     } catch (err) {
       console.error("interview-question error:", err);
       return res.status(502).json({
-        error: "Could not reach Gemini for a new question. Loaded an adaptive question from the local bank.",
+        error:
+          "Could not reach Gemini for a new question. Loaded an adaptive question from the local bank.",
       });
     }
   });
@@ -402,7 +421,9 @@ Return one crisp, realistic question suitable for a college internship or entry-
 
     const { targetRole, question, category, targetSkill, answer } = req.body ?? {};
     if (!answer || typeof answer !== "string" || answer.trim().length < 10) {
-      return res.status(400).json({ error: "Please write an answer before submitting for feedback." });
+      return res
+        .status(400)
+        .json({ error: "Please write an answer before submitting for feedback." });
     }
 
     try {
@@ -449,8 +470,14 @@ Return:
         sampleAnswerOutline: string[];
       }>(response.text);
 
-      if (!parsed || typeof parsed.score !== "number" || !Array.isArray(parsed.sampleAnswerOutline)) {
-        return res.status(502).json({ error: "AI returned invalid JSON. Showing structured rubric feedback." });
+      if (
+        !parsed ||
+        typeof parsed.score !== "number" ||
+        !Array.isArray(parsed.sampleAnswerOutline)
+      ) {
+        return res
+          .status(502)
+          .json({ error: "AI returned invalid JSON. Showing structured rubric feedback." });
       }
 
       parsed.score = Math.max(0, Math.min(100, Math.round(parsed.score)));
@@ -458,7 +485,8 @@ Return:
     } catch (err) {
       console.error("interview-feedback error:", err);
       return res.status(502).json({
-        error: "Could not reach Gemini for interview feedback. Showing structured rubric feedback instead.",
+        error:
+          "Could not reach Gemini for interview feedback. Showing structured rubric feedback instead.",
       });
     }
   });

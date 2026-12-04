@@ -1,10 +1,14 @@
+/**
+ * PLACEHOLDER & SAMPLE DATA MODULE
+ *
+ * Contains static role taxonomies, skill definitions, fallback interview
+ * question templates, the demo student profile, and sample placement-cell
+ * cohort analytics. Marked clearly as placeholder/sample data for demo use.
+ */
 import type {
   CareerState,
   JourneyStage,
-  NextAction,
   RoleDefinition,
-  RoleFitResult,
-  SkillGapItem,
   SkillLevel,
   SkillMeta,
   TargetRole,
@@ -73,7 +77,7 @@ export const SKILLS_CATALOG: Record<string, SkillMeta> = {
     name: "Automated Testing & Debugging",
     category: "Engineering Quality",
     description: "Unit tests, integration checks, stack-trace debugging, and edge-case thinking.",
-    keywords: ["test", "jest", "pytest", "unit test", "debug", "integration", "qa"],
+    keywords: ["test", "jest", "vitest", "pytest", "unit test", "debug", "integration", "qa"],
   },
   system_design: {
     id: "system_design",
@@ -93,7 +97,8 @@ export const SKILLS_CATALOG: Record<string, SkillMeta> = {
     id: "python",
     name: "Python Programming",
     category: "Programming",
-    description: "Clean scripting, list/dict comprehensions, virtual environments, and standard library.",
+    description:
+      "Clean scripting, list/dict comprehensions, virtual environments, and standard library.",
     keywords: ["python", "pip", "venv", "script"],
   },
   data_cleaning: {
@@ -107,7 +112,8 @@ export const SKILLS_CATALOG: Record<string, SkillMeta> = {
     id: "data_viz",
     name: "Data Visualisation & BI",
     category: "Analytics",
-    description: "Choosing the right chart, building dashboards, and communicating insight clearly.",
+    description:
+      "Choosing the right chart, building dashboards, and communicating insight clearly.",
     keywords: ["tableau", "power bi", "matplotlib", "seaborn", "chart", "dashboard", "excel"],
   },
   stats_prob: {
@@ -129,7 +135,14 @@ export const SKILLS_CATALOG: Record<string, SkillMeta> = {
     name: "Supervised & Unsupervised ML",
     category: "Machine Learning",
     description: "Regression, trees, clustering, cross-validation, and overfitting prevention.",
-    keywords: ["scikit-learn", "machine learning", "classification", "clustering", "xgboost", "model"],
+    keywords: [
+      "scikit-learn",
+      "machine learning",
+      "classification",
+      "clustering",
+      "xgboost",
+      "model",
+    ],
   },
   deep_learning: {
     id: "deep_learning",
@@ -289,223 +302,46 @@ export const ROLE_DEFINITIONS: Record<TargetRole, RoleDefinition> = {
   },
 };
 
-export function computeSkillGaps(
-  role: TargetRole | "",
-  skillLevels: Record<string, SkillLevel>
-): SkillGapItem[] {
-  if (!role || !ROLE_DEFINITIONS[role]) return [];
-  const def = ROLE_DEFINITIONS[role];
-
-  return def.skills
-    .map((req) => {
-      const meta = SKILLS_CATALOG[req.skillId];
-      const currentLevel: SkillLevel = skillLevels[req.skillId] ?? "none";
-      const numeric = SKILL_LEVEL_NUMERIC[currentLevel];
-      const gapScore = req.weight * (3 - numeric);
-      return {
-        skillId: req.skillId,
-        name: meta.name,
-        category: meta.category,
-        description: meta.description,
-        importance: req.importance,
-        weight: req.weight,
-        currentLevel,
-        gapScore,
-      };
-    })
-    .sort((a, b) => {
-      if (b.gapScore !== a.gapScore) return b.gapScore - a.gapScore;
-      return b.weight - a.weight;
-    });
+export interface FallbackQuestionTemplate {
+  category: "Technical" | "Behavioural";
+  difficulty: "Foundational" | "Intermediate";
+  promptBuilder: (targetRole: TargetRole, focusSkill: string) => string;
+  hint: string;
 }
 
-export function computeSkillScore(
-  role: TargetRole | "",
-  skillLevels: Record<string, SkillLevel>
-): number {
-  if (!role || !ROLE_DEFINITIONS[role]) return 0;
-  const def = ROLE_DEFINITIONS[role];
-  let earned = 0;
-  let maxPossible = 0;
-  for (const req of def.skills) {
-    const level = skillLevels[req.skillId] ?? "none";
-    earned += req.weight * SKILL_LEVEL_NUMERIC[level];
-    maxPossible += req.weight * 3;
-  }
-  if (maxPossible === 0) return 0;
-  return Math.round((earned / maxPossible) * 100);
-}
-
-export function computeInterviewAverage(state: CareerState): number {
-  if (state.interviewHistory.length === 0) return 0;
-  const total = state.interviewHistory.reduce((sum, item) => sum + item.feedback.score, 0);
-  return Math.round(total / state.interviewHistory.length);
-}
-
-export function computeReadinessMetrics(state: CareerState) {
-  const skillScore = computeSkillScore(state.profile.targetRole, state.skillLevels);
-  const resumeScore = state.resumeReview?.score ?? 0;
-  const interviewScore = computeInterviewAverage(state);
-  const readiness = Math.round(skillScore * 0.7 + resumeScore * 0.15 + interviewScore * 0.15);
-
-  let stage: JourneyStage = "Learn";
-  if (readiness >= 80 && resumeScore >= 60 && interviewScore >= 60) {
-    stage = "Apply";
-  } else if (readiness >= 58 || (skillScore >= 65 && (resumeScore > 0 || interviewScore > 0))) {
-    stage = "Prove";
-  } else if (readiness >= 32 || skillScore >= 40) {
-    stage = "Build";
-  }
-
-  return {
-    skillScore,
-    resumeScore,
-    interviewScore,
-    readiness,
-    stage,
-  };
-}
-
-export function computeRoleFits(skillLevels: Record<string, SkillLevel>): RoleFitResult[] {
-  return ALL_ROLES.map((role) => {
-    const def = ROLE_DEFINITIONS[role];
-    const matchPercent = computeSkillScore(role, skillLevels);
-    const gaps = computeSkillGaps(role, skillLevels);
-    const strongOrUsableCount = gaps.filter(
-      (g) => g.currentLevel === "can_use" || g.currentLevel === "strong"
-    ).length;
-    const biggestMissingSkills = gaps
-      .filter((g) => g.gapScore > 0)
-      .slice(0, 3)
-      .map((g) => g.name);
-
-    return {
-      role,
-      summary: def.summary,
-      matchPercent,
-      strongOrUsableCount,
-      totalSkills: def.skills.length,
-      biggestMissingSkills,
-    };
-  }).sort((a, b) => b.matchPercent - a.matchPercent);
-}
-
-export function computeNextActions(state: CareerState): NextAction[] {
-  const actions: NextAction[] = [];
-  const gaps = computeSkillGaps(state.profile.targetRole, state.skillLevels);
-  const metrics = computeReadinessMetrics(state);
-  const topGap = gaps[0];
-
-  if (!state.profile.targetRole) {
-    return [
-      {
-        id: "pick-role",
-        title: "Choose your target role",
-        reason: "Your skill gaps, roadmap, and interview questions depend on a target role.",
-        ctaLabel: "Complete onboarding",
-        targetTab: "dashboard",
-        priority: "High",
-      },
-    ];
-  }
-
-  if (topGap && topGap.gapScore >= 4) {
-    actions.push({
-      id: "top-skill-gap",
-      title: `Close your ${topGap.name} gap`,
-      reason: `${topGap.importance} skill currently marked "${SKILL_LEVEL_LABELS[topGap.currentLevel]}". Building this lifts your skill score fastest.`,
-      ctaLabel: state.roadmap ? "View roadmap" : "Generate roadmap",
-      targetTab: "roadmap",
-      priority: "High",
-    });
-  } else if (topGap && topGap.gapScore > 0) {
-    actions.push({
-      id: "polish-skill",
-      title: `Strengthen ${topGap.name}`,
-      reason: `Moving "${topGap.name}" from ${SKILL_LEVEL_LABELS[topGap.currentLevel]} to Strong increases role readiness.`,
-      ctaLabel: "Update skills",
-      targetTab: "skills",
-      priority: "Medium",
-    });
-  }
-
-  if (!state.roadmap) {
-    actions.push({
-      id: "generate-roadmap",
-      title: "Generate your 12-week roadmap",
-      reason: "Turn your current skill gaps into three concrete 4-week build blocks.",
-      ctaLabel: "Open roadmap",
-      targetTab: "roadmap",
-      priority: "High",
-    });
-  }
-
-  if (!state.resumeReview) {
-    actions.push({
-      id: "first-resume-review",
-      title: "Run your first resume review",
-      reason: "Resume score contributes 15% to your readiness and reveals missing role keywords.",
-      ctaLabel: "Review resume",
-      targetTab: "resume",
-      priority: "High",
-    });
-  } else if (state.resumeReview.score < 75) {
-    actions.push({
-      id: "improve-resume",
-      title: `Lift resume score from ${state.resumeReview.score} to 75+`,
-      reason:
-        state.resumeReview.gapsAgainstRole[0] ||
-        "Apply the measurable bullet rewrites tailored to your target role.",
-      ctaLabel: "Improve resume",
-      targetTab: "resume",
-      priority: "Medium",
-    });
-  }
-
-  if (state.interviewHistory.length === 0) {
-    actions.push({
-      id: "first-interview",
-      title: `Practice a mock interview on ${topGap?.name ?? state.profile.targetRole}`,
-      reason: "Interview practice counts for 15% of readiness and adapts to your weakest skills.",
-      ctaLabel: "Start mock interview",
-      targetTab: "interview",
-      priority: "High",
-    });
-  } else if (metrics.interviewScore < 75) {
-    actions.push({
-      id: "improve-interview",
-      title: `Raise interview average (${metrics.interviewScore}/100)`,
-      reason: `Focus on ${topGap?.name ?? "structured examples"} with another adaptive practice round.`,
-      ctaLabel: "Practice interview",
-      targetTab: "interview",
-      priority: "Medium",
-    });
-  }
-
-  if (actions.length < 3) {
-    actions.push({
-      id: "explore-role-fit",
-      title: "Compare fit across all 5 career tracks",
-      reason: "See how your transferable skills map to adjacent roles before placement season.",
-      ctaLabel: "Explore role fit",
-      targetTab: "role-fit",
-      priority: "Medium",
-    });
-  }
-
-  if (actions.length < 3) {
-    actions.push({
-      id: "audit-skills",
-      title: "Re-rate your updated skill levels",
-      reason: "Keep your Skill Gap Analyzer accurate after finishing projects or coursework.",
-      ctaLabel: "Review skills",
-      targetTab: "skills",
-      priority: "Medium",
-    });
-  }
-
-  return actions.slice(0, 3);
-}
+/**
+ * Placeholder interview question templates used when AI service is unavailable.
+ */
+export const FALLBACK_QUESTION_TEMPLATES: FallbackQuestionTemplate[] = [
+  {
+    category: "Technical",
+    difficulty: "Foundational",
+    promptBuilder: (targetRole, focusSkill) =>
+      `In a ${targetRole} project, how would you apply ${focusSkill} to solve a real bottleneck or prevent common errors? Walk through an example.`,
+    hint: "Explain the problem first, your design choice, and one trade-off or edge case.",
+  },
+  {
+    category: "Technical",
+    difficulty: "Intermediate",
+    promptBuilder: (_targetRole, focusSkill) =>
+      `Imagine a teammate's code works on small sample inputs but slows down or fails as data grows. How would you diagnose and fix it using ${focusSkill}?`,
+    hint: "Mention how you reproduce the issue, measure complexity/queries, and verify the fix.",
+  },
+  {
+    category: "Behavioural",
+    difficulty: "Foundational",
+    promptBuilder: () =>
+      "Tell me about a time you got stuck on a difficult bug or concept in a college project. How did you get unstuck, and what changed in how you work afterward?",
+    hint: "Use Situation, Task, Action, and Result (STAR) with one concrete takeaway.",
+  },
+  {
+    category: "Behavioural",
+    difficulty: "Foundational",
+    promptBuilder: () =>
+      "Describe a team assignment where two members disagreed on how to build a feature. How did you resolve it without delaying delivery?",
+    hint: "Focus on listening, comparing trade-offs objectively, and the final outcome.",
+  },
+];
 
 export const INITIAL_EMPTY_STATE: CareerState = {
   profile: {
@@ -524,12 +360,16 @@ export const INITIAL_EMPTY_STATE: CareerState = {
   progressHistory: [],
 };
 
+/**
+ * Placeholder second-year student profile for demo mode.
+ */
 export const DEMO_STUDENT_STATE: CareerState = {
   profile: {
     name: "Aarav Nair",
     year: 2,
     branch: "Computer Science & Engineering",
-    interests: "Building backend APIs, solving algorithmic puzzles, databases, and collaborative campus tools.",
+    interests:
+      "Building backend APIs, solving algorithmic puzzles, databases, and collaborative campus tools.",
     targetRole: "Software Developer",
     onboardingComplete: true,
   },
@@ -566,7 +406,8 @@ export const DEMO_STUDENT_STATE: CareerState = {
         projectTitle: "Campus Course Prerequisite Graph Checker",
         projectDescription:
           "Build a CLI and API utility that models degree courses as a directed graph, detects circular prerequisites, and outputs valid semester-by-semester study orders.",
-        resourceType: "Open-access university algorithm lectures and interactive coding practice platforms",
+        resourceType:
+          "Open-access university algorithm lectures and interactive coding practice platforms",
       },
       {
         blockLabel: "Weeks 5–8",
@@ -581,7 +422,8 @@ export const DEMO_STUDENT_STATE: CareerState = {
         projectTitle: "Student Study Room Booking API with PostgreSQL",
         projectDescription:
           "Create a small booking backend that prevents double-booked time slots using SQL transactions, indexed availability queries, and clear error codes.",
-        resourceType: "Official relational database documentation and interactive browser SQL sandboxes",
+        resourceType:
+          "Official relational database documentation and interactive browser SQL sandboxes",
       },
       {
         blockLabel: "Weeks 9–12",
@@ -596,7 +438,8 @@ export const DEMO_STUDENT_STATE: CareerState = {
         projectTitle: "Test Suite & Bug-Fix Harden for Your Booking API",
         projectDescription:
           "Add at least 15 unit and integration tests to your booking service, document two bugs caught by tests, and measure test pass coverage.",
-        resourceType: "Official testing framework guides and open-source project test suites for reference",
+        resourceType:
+          "Official testing framework guides and open-source project test suites for reference",
       },
     ],
   },
@@ -740,6 +583,9 @@ export interface SampleBatchStudent {
   topGap: string;
 }
 
+/**
+ * Sample placement-cell batch dataset (42 fictional students) for College View demo.
+ */
 export const COLLEGE_SAMPLE_BATCH: {
   batchLabel: string;
   totalStudents: number;
@@ -770,13 +616,85 @@ export const COLLEGE_SAMPLE_BATCH: {
     { branch: "ECE", avgReadiness: 46, studentCount: 8 },
   ],
   students: [
-    { id: "S-101", name: "Ananya Verma", branch: "CSE", year: 3, targetRole: "Software Developer", stage: "Apply", readiness: 84, topGap: "System Design Basics" },
-    { id: "S-102", name: "Rohan Kulkarni", branch: "IT", year: 3, targetRole: "Web Developer", stage: "Prove", readiness: 73, topGap: "Automated Testing & Debugging" },
-    { id: "S-103", name: "Meera Krishnan", branch: "Data Science", year: 3, targetRole: "ML Engineer", stage: "Prove", readiness: 68, topGap: "Model Serving & Experiment Tracking" },
-    { id: "S-104", name: "Kabir Singh", branch: "ECE", year: 2, targetRole: "Cybersecurity Analyst", stage: "Build", readiness: 49, topGap: "Web & Application Security (OWASP)" },
-    { id: "S-105", name: "Diya Patel", branch: "CSE", year: 2, targetRole: "Data Analyst", stage: "Build", readiness: 52, topGap: "Statistics & Hypothesis Testing" },
-    { id: "S-106", name: "Siddharth Rao", branch: "ECE", year: 3, targetRole: "Software Developer", stage: "Learn", readiness: 31, topGap: "Data Structures & Algorithms" },
-    { id: "S-107", name: "Neha Sharma", branch: "IT", year: 4, targetRole: "Web Developer", stage: "Apply", readiness: 81, topGap: "Web Accessibility & Performance" },
-    { id: "S-108", name: "Vikram Joshi", branch: "Data Science", year: 2, targetRole: "Data Analyst", stage: "Learn", readiness: 34, topGap: "SQL & Relational Databases" },
+    {
+      id: "S-101",
+      name: "Ananya Verma",
+      branch: "CSE",
+      year: 3,
+      targetRole: "Software Developer",
+      stage: "Apply",
+      readiness: 84,
+      topGap: "System Design Basics",
+    },
+    {
+      id: "S-102",
+      name: "Rohan Kulkarni",
+      branch: "IT",
+      year: 3,
+      targetRole: "Web Developer",
+      stage: "Prove",
+      readiness: 73,
+      topGap: "Automated Testing & Debugging",
+    },
+    {
+      id: "S-103",
+      name: "Meera Krishnan",
+      branch: "Data Science",
+      year: 3,
+      targetRole: "ML Engineer",
+      stage: "Prove",
+      readiness: 68,
+      topGap: "Model Serving & Experiment Tracking",
+    },
+    {
+      id: "S-104",
+      name: "Kabir Singh",
+      branch: "ECE",
+      year: 2,
+      targetRole: "Cybersecurity Analyst",
+      stage: "Build",
+      readiness: 49,
+      topGap: "Web & Application Security (OWASP)",
+    },
+    {
+      id: "S-105",
+      name: "Diya Patel",
+      branch: "CSE",
+      year: 2,
+      targetRole: "Data Analyst",
+      stage: "Build",
+      readiness: 52,
+      topGap: "Statistics & Hypothesis Testing",
+    },
+    {
+      id: "S-106",
+      name: "Siddharth Rao",
+      branch: "ECE",
+      year: 3,
+      targetRole: "Software Developer",
+      stage: "Learn",
+      readiness: 31,
+      topGap: "Data Structures & Algorithms",
+    },
+    {
+      id: "S-107",
+      name: "Neha Sharma",
+      branch: "IT",
+      year: 4,
+      targetRole: "Web Developer",
+      stage: "Apply",
+      readiness: 81,
+      topGap: "Web Accessibility & Performance",
+    },
+    {
+      id: "S-108",
+      name: "Vikram Joshi",
+      branch: "Data Science",
+      year: 2,
+      targetRole: "Data Analyst",
+      stage: "Learn",
+      readiness: 34,
+      topGap: "SQL & Relational Databases",
+    },
   ],
 };

@@ -1,22 +1,12 @@
 export type TargetRole =
-  | "Software Developer"
-  | "Data Analyst"
-  | "ML Engineer"
-  | "Web Developer"
-  | "Cybersecurity Analyst";
+  "Software Developer" | "Data Analyst" | "ML Engineer" | "Web Developer" | "Cybersecurity Analyst";
 
 export type SkillLevel = "none" | "learning" | "can_use" | "strong";
 
 export type JourneyStage = "Learn" | "Build" | "Prove" | "Apply";
 
 export type NavTab =
-  | "dashboard"
-  | "skills"
-  | "roadmap"
-  | "role-fit"
-  | "resume"
-  | "interview"
-  | "college";
+  "dashboard" | "skills" | "roadmap" | "role-fit" | "resume" | "interview" | "college";
 
 export type SkillImportance = "Core" | "Important" | "Helpful";
 

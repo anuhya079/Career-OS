@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertTriangle, Check, Copy, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { requestResumeReview } from "../services/careerApi";
 import type { ResumeReviewResult, TargetRole } from "../types/career";
@@ -26,6 +26,10 @@ Course Planner Tool
 Campus Event Counter
 - Created a Python script to count event check-ins from CSV files`;
 
+/**
+ * Resume reviewer allowing students to paste resume drafts, receive
+ * Gemini or rule-based feedback, and save the score to their readiness profile.
+ */
 export function ResumeView({
   targetRole,
   resumeText,
@@ -35,22 +39,12 @@ export function ResumeView({
   onSaveDraft,
   onSaveReview,
 }: ResumeViewProps) {
-  const [draft, setDraft] = useState(resumeText);
   const [loading, setLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
-  useEffect(() => {
-    setDraft(resumeText);
-  }, [resumeText]);
-
-  function handleDraftChange(val: string) {
-    setDraft(val);
-    onSaveDraft(val);
-  }
-
   async function handleReview() {
-    if (draft.trim().length < 30) {
+    if (resumeText.trim().length < 30) {
       setErrorBanner("Please paste at least 30 characters of your resume before reviewing.");
       return;
     }
@@ -58,14 +52,14 @@ export function ResumeView({
     setErrorBanner(null);
 
     const res = await requestResumeReview({
-      resumeText: draft,
+      resumeText,
       targetRole,
       weakestSkills,
       strongSkills,
     });
 
     setLoading(false);
-    onSaveReview(draft, res.data);
+    onSaveReview(resumeText, res.data);
     if (res.errorMessage) {
       setErrorBanner(res.errorMessage);
     }
@@ -85,13 +79,13 @@ export function ResumeView({
     <div className="space-y-6">
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1B2E] p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="space-y-1">
-          <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
+          <p className="text-xs font-semibold text-teal-800 dark:text-teal-300">
             Target role: {targetRole} · 15% of overall readiness
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-[#0B1F3A] dark:text-white">
             Resume reviewer
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
+          <p className="text-sm text-slate-700 dark:text-slate-300 max-w-2xl">
             Checks your resume against {targetRole} requirements and your current skill gaps (
             {weakestSkills.slice(0, 2).join(", ") || "core skills"}).
           </p>
@@ -99,24 +93,31 @@ export function ResumeView({
 
         {resumeReview && (
           <div className="shrink-0 text-left md:text-right">
-            <div className="text-xs text-slate-500 dark:text-slate-400">Saved resume score</div>
+            <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              Saved resume score
+            </div>
             <div className="text-3xl font-bold font-mono tabular-nums text-[#0B1F3A] dark:text-white">
               {resumeReview.score}
-              <span className="text-base font-normal text-slate-400">/100</span>
+              <span className="text-base font-normal text-slate-600 dark:text-slate-300">/100</span>
             </div>
           </div>
         )}
       </div>
 
-      {errorBanner && (
-        <div
-          role="alert"
-          className="rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-200 flex items-start gap-2.5"
-        >
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span>{errorBanner}</span>
-        </div>
-      )}
+      <div aria-live="polite" aria-atomic="true">
+        {errorBanner && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-400 dark:border-amber-600/70 bg-amber-50 dark:bg-amber-950/50 px-4 py-3 text-sm text-amber-950 dark:text-amber-100 flex items-start gap-2.5"
+          >
+            <AlertTriangle
+              className="w-4 h-4 mt-0.5 shrink-0 text-amber-800 dark:text-amber-300"
+              aria-hidden="true"
+            />
+            <span>{errorBanner}</span>
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Resume Input */}
@@ -130,8 +131,8 @@ export function ResumeView({
             </label>
             <button
               type="button"
-              onClick={() => handleDraftChange(SAMPLE_DRAFT)}
-              className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap"
+              onClick={() => onSaveDraft(SAMPLE_DRAFT)}
+              className="text-xs font-semibold text-teal-800 dark:text-teal-300 hover:underline whitespace-nowrap min-h-[44px] sm:min-h-[32px] px-1"
             >
               Insert sample draft
             </button>
@@ -140,25 +141,25 @@ export function ResumeView({
           <textarea
             id="resume-textarea"
             rows={14}
-            value={draft}
-            onChange={(e) => handleDraftChange(e.target.value)}
+            value={resumeText}
+            onChange={(e) => onSaveDraft(e.target.value)}
             placeholder="Paste your skills, projects, coursework, and campus experience here..."
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/70 px-3.5 py-3 text-xs font-mono leading-relaxed text-[#0B1F3A] dark:text-slate-100 placeholder:text-slate-400"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/80 px-3.5 py-3 text-xs font-mono leading-relaxed text-[#0B1F3A] dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
           />
 
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              {draft.trim() ? draft.trim().split(/\s+/).length : 0} words
+            <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+              {resumeText.trim() ? resumeText.trim().split(/\s+/).length : 0} words
             </span>
             <button
               type="button"
               onClick={() => void handleReview()}
               disabled={loading}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white transition-colors whitespace-nowrap min-h-[42px]"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white transition-colors whitespace-nowrap min-h-[44px]"
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   <span>Reviewing resume...</span>
                 </>
               ) : (
@@ -169,7 +170,10 @@ export function ResumeView({
         </section>
 
         {/* Right: Structured Feedback */}
-        <section className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1B2E] p-6 space-y-6">
+        <section
+          aria-live="polite"
+          className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1B2E] p-6 space-y-6"
+        >
           {loading ? (
             <div className="space-y-4 animate-pulse" aria-busy="true">
               <div className="h-5 w-44 bg-slate-200 dark:bg-slate-800 rounded" />
@@ -182,8 +186,9 @@ export function ResumeView({
               <h2 className="text-base font-semibold text-[#0B1F3A] dark:text-white">
                 Structured feedback appears here
               </h2>
-              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-                Paste your resume text on the left and click &ldquo;Review my resume&rdquo; to get a role-fit score, strengths, gaps, and 3 measurable bullet rewrites.
+              <p className="text-sm text-slate-700 dark:text-slate-300 max-w-md mx-auto">
+                Paste your resume text on the left and click &ldquo;Review my resume&rdquo; to get a
+                role-fit score, strengths, gaps, and 3 measurable bullet rewrites.
               </p>
             </div>
           ) : (
@@ -193,19 +198,22 @@ export function ResumeView({
                   <h2 className="text-base font-semibold text-[#0B1F3A] dark:text-white">
                     Feedback for {resumeReview.forRole}
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {resumeReview.isFallback ? "Keyword-based fallback check" : "Reviewed by Gemini"} · Score saved to your readiness profile
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {resumeReview.isFallback
+                      ? "Keyword-based fallback check"
+                      : "Reviewed by Gemini"}{" "}
+                    · Score saved to your readiness profile
                   </p>
                 </div>
-                <div className="text-xl font-bold font-mono tabular-nums text-teal-700 dark:text-teal-400">
+                <div className="text-xl font-bold font-mono tabular-nums text-teal-800 dark:text-teal-300">
                   {resumeReview.score}/100
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-teal-700 dark:text-teal-400 inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  <h3 className="text-xs font-semibold text-teal-800 dark:text-teal-300 inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Strengths</span>
                   </h3>
                   <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-200 list-disc pl-4">
@@ -218,8 +226,8 @@ export function ResumeView({
                 </div>
 
                 <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-amber-700 dark:text-amber-400 inline-flex items-center gap-1.5">
-                    <AlertCircle className="w-3.5 h-3.5" />
+                  <h3 className="text-xs font-semibold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Gaps against {targetRole}</span>
                   </h3>
                   <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-200 list-disc pl-4">
@@ -243,22 +251,22 @@ export function ResumeView({
                       className="rounded-lg bg-slate-50 dark:bg-slate-900/60 p-4 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                           {idx + 1}. Focus: {rw.originalOrFocus}
                         </span>
                         <button
                           type="button"
                           onClick={() => void handleCopy(rw.improvedBullet, idx)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-teal-800 dark:text-teal-300 hover:underline whitespace-nowrap min-h-[44px] sm:min-h-[32px] px-1"
                         >
                           {copiedIdx === idx ? (
                             <>
-                              <Check className="w-3.5 h-3.5" />
+                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Copied</span>
                             </>
                           ) : (
                             <>
-                              <Copy className="w-3.5 h-3.5" />
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Copy bullet</span>
                             </>
                           )}
@@ -267,7 +275,7 @@ export function ResumeView({
                       <p className="text-sm font-medium text-[#0B1F3A] dark:text-white leading-relaxed">
                         {rw.improvedBullet}
                       </p>
-                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                      <p className="text-xs text-slate-700 dark:text-slate-300">
                         Why it helps: {rw.impactNote}
                       </p>
                     </div>

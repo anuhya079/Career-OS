@@ -13,12 +13,17 @@
     line-height: 1.55;
   }
 
-  h1, h2, h3, h4, .font-display {
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
     font-family: var(--font-display);
     text-wrap: balance;
   }
 
-  .font-mono, .tabular-nums {
+  .font-mono,
+  .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
 
@@ -26,16 +31,36 @@
     font-family: var(--font-mono);
   }
 
-  button, a, input, select, textarea {
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [tabindex] {
     &:focus-visible {
-      outline: 2px solid #0d9488;
+      outline: 2px solid #0f766e;
       outline-offset: 2px;
+    }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    button,
+    a,
+    input,
+    select,
+    textarea,
+    [tabindex] {
+      &:focus-visible {
+        outline-color: #2dd4bf;
+      }
     }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

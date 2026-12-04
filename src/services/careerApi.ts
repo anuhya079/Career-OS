@@ -1,10 +1,17 @@
+/**
+ * Client API Service Wrappers for CareerOS AI Endpoints
+ *
+ * Calls server-side /api/ai/* endpoints and gracefully falls back to
+ * pure-function rule-based logic whenever the AI service fails or returns invalid data.
+ */
 import {
-  fallbackGenerateRoadmap,
-  fallbackInterviewFeedback,
-  fallbackInterviewQuestion,
-  fallbackResumeReview,
-  fallbackSuggestRoles,
-} from "../utils/aiFallbacks";
+  buildFallbackInterviewQuestion,
+  buildFallbackRoadmap,
+  computeInterviewFallbackFeedback,
+  computeResumeFallbackReview,
+  sanitizeUserText,
+  suggestRolesByInterests,
+} from "../logic/careerLogic";
 import type {
   InterviewFeedback,
   InterviewQuestion,
@@ -23,34 +30,43 @@ export interface ApiResult<T> {
   errorMessage: string | null;
 }
 
+/**
+ * Requests AI role suggestions from the backend based on student interests.
+ */
 export async function requestRoleSuggestions(
   profile: Pick<StudentProfile, "name" | "year" | "branch" | "interests">
 ): Promise<ApiResult<RoleSuggestionResponse>> {
+  const cleanInterests = sanitizeUserText(profile.interests);
   try {
     const res = await fetch("/api/ai/suggest-roles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(profile),
+      body: JSON.stringify({ ...profile, interests: cleanInterests }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok || !body?.suggestions) {
       return {
-        data: fallbackSuggestRoles(profile.interests),
+        data: suggestRolesByInterests(cleanInterests),
         isFallback: true,
         errorMessage:
-          body?.error || "Could not load AI role suggestions. Showing interest-matched suggestions instead.",
+          body?.error ||
+          "Could not load AI role suggestions. Showing interest-matched suggestions instead.",
       };
     }
     return { data: { ...body, isFallback: false }, isFallback: false, errorMessage: null };
   } catch {
     return {
-      data: fallbackSuggestRoles(profile.interests),
+      data: suggestRolesByInterests(cleanInterests),
       isFallback: true,
-      errorMessage: "Network issue reaching AI service. Showing interest-matched suggestions instead.",
+      errorMessage:
+        "Network issue reaching AI service. Showing interest-matched suggestions instead.",
     };
   }
 }
 
+/**
+ * Requests a 12-week 4-week-block roadmap tailored to student profile and skill gaps.
+ */
 export async function requestRoadmap(params: {
   profile: StudentProfile;
   skillGaps: SkillGapItem[];
@@ -67,10 +83,11 @@ export async function requestRoadmap(params: {
     const body = await res.json().catch(() => ({}));
     if (!res.ok || !Array.isArray(body?.blocks) || body.blocks.length === 0) {
       return {
-        data: fallbackGenerateRoadmap(params.profile, params.skillGaps),
+        data: buildFallbackRoadmap(params.profile, params.skillGaps),
         isFallback: true,
         errorMessage:
-          body?.error || "AI roadmap unavailable right now. Generated a rule-based roadmap from your skill gaps.",
+          body?.error ||
+          "AI roadmap unavailable right now. Generated a rule-based roadmap from your skill gaps.",
       };
     }
     return {
@@ -86,32 +103,38 @@ export async function requestRoadmap(params: {
     };
   } catch {
     return {
-      data: fallbackGenerateRoadmap(params.profile, params.skillGaps),
+      data: buildFallbackRoadmap(params.profile, params.skillGaps),
       isFallback: true,
-      errorMessage: "Network issue reaching AI service. Generated a rule-based roadmap from your skill gaps.",
+      errorMessage:
+        "Network issue reaching AI service. Generated a rule-based roadmap from your skill gaps.",
     };
   }
 }
 
+/**
+ * Requests structured resume evaluation against the student's target role and gaps.
+ */
 export async function requestResumeReview(params: {
   resumeText: string;
   targetRole: TargetRole;
   weakestSkills: string[];
   strongSkills: string[];
 }): Promise<ApiResult<ResumeReviewResult>> {
+  const cleanResume = sanitizeUserText(params.resumeText);
   try {
     const res = await fetch("/api/ai/resume-review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(params),
+      body: JSON.stringify({ ...params, resumeText: cleanResume }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok || typeof body?.score !== "number" || !Array.isArray(body?.rewrites)) {
       return {
-        data: fallbackResumeReview(params.resumeText, params.targetRole, params.weakestSkills),
+        data: computeResumeFallbackReview(cleanResume, params.targetRole, params.weakestSkills),
         isFallback: true,
         errorMessage:
-          body?.error || "AI resume check unavailable. Showing keyword-based resume review instead.",
+          body?.error ||
+          "AI resume check unavailable. Showing keyword-based resume review instead.",
       };
     }
     return {
@@ -129,13 +152,17 @@ export async function requestResumeReview(params: {
     };
   } catch {
     return {
-      data: fallbackResumeReview(params.resumeText, params.targetRole, params.weakestSkills),
+      data: computeResumeFallbackReview(cleanResume, params.targetRole, params.weakestSkills),
       isFallback: true,
-      errorMessage: "Network issue reaching AI service. Showing keyword-based resume review instead.",
+      errorMessage:
+        "Network issue reaching AI service. Showing keyword-based resume review instead.",
     };
   }
 }
 
+/**
+ * Requests an adaptive mock interview question targeted at the student's weakest skills.
+ */
 export async function requestInterviewQuestion(params: {
   targetRole: TargetRole;
   year: number;
@@ -152,7 +179,7 @@ export async function requestInterviewQuestion(params: {
     const body = await res.json().catch(() => ({}));
     if (!res.ok || !body?.question) {
       return {
-        data: fallbackInterviewQuestion(
+        data: buildFallbackInterviewQuestion(
           params.targetRole,
           params.weakestSkills,
           params.previousQuestions,
@@ -160,11 +187,11 @@ export async function requestInterviewQuestion(params: {
         ),
         isFallback: true,
         errorMessage:
-          body?.error || "AI question generator unavailable. Loaded an adaptive question from the local bank.",
+          body?.error ||
+          "AI question generator unavailable. Loaded an adaptive question from the local bank.",
       };
     }
-    const category =
-      body.category?.toLowerCase().includes("behav") ? "Behavioural" : "Technical";
+    const category = body.category?.toLowerCase().includes("behav") ? "Behavioural" : "Technical";
     const difficulty =
       body.difficulty === "Applied" || body.difficulty === "Intermediate"
         ? body.difficulty
@@ -184,18 +211,22 @@ export async function requestInterviewQuestion(params: {
     };
   } catch {
     return {
-      data: fallbackInterviewQuestion(
+      data: buildFallbackInterviewQuestion(
         params.targetRole,
         params.weakestSkills,
         params.previousQuestions,
         params.mode
       ),
       isFallback: true,
-      errorMessage: "Network issue reaching AI service. Loaded an adaptive question from the local bank.",
+      errorMessage:
+        "Network issue reaching AI service. Loaded an adaptive question from the local bank.",
     };
   }
 }
 
+/**
+ * Requests AI coaching feedback on a student's mock interview answer.
+ */
 export async function requestInterviewFeedback(params: {
   targetRole: TargetRole;
   question: string;
@@ -204,16 +235,17 @@ export async function requestInterviewFeedback(params: {
   answer: string;
   weakestSkills: string[];
 }): Promise<ApiResult<InterviewFeedback>> {
+  const cleanAnswer = sanitizeUserText(params.answer);
   try {
     const res = await fetch("/api/ai/interview-feedback", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(params),
+      body: JSON.stringify({ ...params, answer: cleanAnswer }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok || typeof body?.score !== "number" || !Array.isArray(body?.sampleAnswerOutline)) {
       return {
-        data: fallbackInterviewFeedback(params.category, params.targetSkill, params.answer),
+        data: computeInterviewFallbackFeedback(params.category, params.targetSkill, cleanAnswer),
         isFallback: true,
         errorMessage:
           body?.error || "AI feedback unavailable. Showing structured rubric feedback instead.",
@@ -232,9 +264,10 @@ export async function requestInterviewFeedback(params: {
     };
   } catch {
     return {
-      data: fallbackInterviewFeedback(params.category, params.targetSkill, params.answer),
+      data: computeInterviewFallbackFeedback(params.category, params.targetSkill, cleanAnswer),
       isFallback: true,
-      errorMessage: "Network issue reaching AI service. Showing structured rubric feedback instead.",
+      errorMessage:
+        "Network issue reaching AI service. Showing structured rubric feedback instead.",
     };
   }
 }

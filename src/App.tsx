@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   Building2,
   Compass,
@@ -10,7 +10,6 @@ import {
   RotateCcw,
   UserCheck,
 } from "lucide-react";
-import { CollegeView } from "./components/CollegeView";
 import { DashboardView } from "./components/DashboardView";
 import { InterviewView } from "./components/InterviewView";
 import { OnboardingView } from "./components/OnboardingView";
@@ -20,6 +19,10 @@ import { RoleFitView } from "./components/RoleFitView";
 import { SkillsView } from "./components/SkillsView";
 import { useCareerStore } from "./hooks/useCareerStore";
 import type { NavTab, TargetRole } from "./types/career";
+
+const CollegeView = lazy(() =>
+  import("./components/CollegeView").then((m) => ({ default: m.CollegeView }))
+);
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -36,6 +39,33 @@ const NAV_ITEMS: Array<{
   { id: "college", label: "College View", icon: Building2, section: "college" },
 ];
 
+function useIsDesktop(): boolean {
+  const [isDesktop, setIsDesktop] = useState(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return true;
+    }
+    return window.matchMedia("(min-width: 1024px)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  return isDesktop;
+}
+
+/**
+ * Root CareerOS application shell implementing the WAI-ARIA tabs pattern,
+ * semantic landmarks (header, nav, main, footer), skip navigation, and
+ * connected student + placement-cell workspaces.
+ */
 export default function App() {
   const {
     state,
@@ -61,7 +91,12 @@ export default function App() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
+  const isDesktop = useIsDesktop();
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
   const needsOnboarding = !state.profile.onboardingComplete || !state.profile.targetRole;
+  const effectiveRole: TargetRole =
+    (state.profile.targetRole as TargetRole) || "Software Developer";
 
   function handleNavigate(tab: NavTab) {
     setEditingProfile(false);
@@ -82,113 +117,133 @@ export default function App() {
     setActiveTab("dashboard");
   }
 
+  function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    let nextIndex: number | null = null;
+
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      nextIndex = (currentIndex + 1) % NAV_ITEMS.length;
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      nextIndex = (currentIndex - 1 + NAV_ITEMS.length) % NAV_ITEMS.length;
+    } else if (e.key === "Home") {
+      nextIndex = 0;
+    } else if (e.key === "End") {
+      nextIndex = NAV_ITEMS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      const targetItem = NAV_ITEMS[nextIndex];
+      handleNavigate(targetItem.id);
+      tabRefs.current[targetItem.id]?.focus();
+    }
+  }
+
   const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label ?? "Dashboard";
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC] dark:bg-[#071324] text-[#0B1F3A] dark:text-slate-100">
-      {/* Desktop Sidebar (248px) */}
-      <aside className="hidden lg:flex lg:w-[248px] lg:shrink-0 lg:flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B192C]">
-        <div className="h-16 px-6 flex items-center border-b border-slate-200/80 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => handleNavigate("dashboard")}
-            className="font-display text-lg font-bold tracking-tight text-[#0B1F3A] dark:text-white whitespace-nowrap shrink-0"
+      {/* Skip to main content link — first focusable element */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-[#0B1F3A] focus:text-white focus:text-sm focus:font-medium focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
+      {/* Desktop Sidebar Navigation */}
+      {isDesktop && (
+        <aside className="flex w-[248px] shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B192C]">
+          <div className="h-16 px-6 flex items-center border-b border-slate-200/80 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => handleNavigate("dashboard")}
+              className="font-display text-lg font-bold tracking-tight text-[#0B1F3A] dark:text-white whitespace-nowrap shrink-0 min-h-[44px]"
+            >
+              CareerOS
+            </button>
+          </div>
+
+          <nav
+            aria-label="Primary workspace navigation"
+            className="flex-1 p-4 space-y-6 overflow-y-auto"
           >
-            CareerOS
-          </button>
-        </div>
+            <div
+              role="tablist"
+              aria-label="CareerOS sections"
+              aria-orientation="vertical"
+              className="space-y-1"
+            >
+              {NAV_ITEMS.map((item, idx) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                const showDivider = item.id === "college";
 
-        <nav aria-label="Primary navigation" className="flex-1 p-4 space-y-6 overflow-y-auto">
-          <div className="space-y-1">
-            {NAV_ITEMS.filter((i) => i.section === "student").map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id && !editingProfile;
-              const isLocked = needsOnboarding && item.id !== "dashboard";
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavigate(item.id)}
-                  disabled={isLocked}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                    isActive
-                      ? "bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300"
-                      : isLocked
-                      ? "text-slate-400 dark:text-slate-600 cursor-not-allowed"
-                      : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-[#0B1F3A] dark:hover:text-white"
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-1">
-            <div className="px-3.5 pb-1 text-xs font-medium text-slate-400 dark:text-slate-500">
-              Admin demo
+                return (
+                  <div key={item.id}>
+                    {showDivider && (
+                      <div className="my-4 pt-4 border-t border-slate-200/80 dark:border-slate-800 px-3.5 pb-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Admin demo
+                      </div>
+                    )}
+                    <button
+                      ref={(el) => {
+                        tabRefs.current[item.id] = el;
+                      }}
+                      id={`tab-${item.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-controls={`panel-${item.id}`}
+                      tabIndex={isActive ? 0 : -1}
+                      onClick={() => handleNavigate(item.id)}
+                      onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap min-h-[44px] ${
+                        isActive
+                          ? "bg-teal-50 dark:bg-teal-950/70 text-teal-900 dark:text-teal-200"
+                          : "text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-[#0B1F3A] dark:hover:text-white"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
-            {NAV_ITEMS.filter((i) => i.section === "college").map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id && !editingProfile;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavigate(item.id)}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                    isActive
-                      ? "bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300"
-                      : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-[#0B1F3A] dark:hover:text-white"
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+          </nav>
 
-        <div className="p-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
-          {!needsOnboarding && (
-            <div className="text-xs space-y-1">
-              <div className="font-medium text-[#0B1F3A] dark:text-white truncate">
-                {state.profile.name}
+          <div className="p-4 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+            {!needsOnboarding && (
+              <div className="text-xs space-y-1">
+                <div className="font-semibold text-[#0B1F3A] dark:text-white truncate">
+                  {state.profile.name}
+                </div>
+                <div className="text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                  Readiness {metrics.readiness}/100 · {metrics.stage}
+                </div>
               </div>
-              <div className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                Readiness {metrics.readiness}/100 · {metrics.stage}
-              </div>
-            </div>
-          )}
-          <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Guidance is a planning aid, not a guarantee of hiring outcomes.
-          </p>
-        </div>
-      </aside>
+            )}
+          </div>
+        </aside>
+      )}
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar Contract: 3 clean zones */}
         <header className="h-14 sm:h-16 px-4 sm:px-6 lg:px-8 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B192C] flex items-center justify-between gap-4 sm:gap-8 shrink-0">
-          {/* Zone 1: Wordmark on mobile / Contextual Breadcrumb on desktop */}
           <div className="flex items-center gap-2 min-w-0">
             <span className="lg:hidden font-display text-base font-bold tracking-tight text-[#0B1F3A] dark:text-white whitespace-nowrap shrink-0">
               CareerOS
             </span>
-            <span className="hidden lg:inline text-sm text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">
+            <span className="hidden lg:inline text-sm text-slate-600 dark:text-slate-300 whitespace-nowrap truncate">
               CareerOS <span aria-hidden="true">/</span>{" "}
-              <span className="font-medium text-[#0B1F3A] dark:text-white">
+              <span className="font-semibold text-[#0B1F3A] dark:text-white">
                 {editingProfile ? "Edit profile" : activeNavLabel}
               </span>
             </span>
           </div>
 
-          {/* Zone 2: Quiet student context (desktop) */}
-          <div className="hidden xl:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">
+          <div className="hidden xl:flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap truncate">
             {needsOnboarding ? (
               <span>Student profile setup</span>
             ) : (
@@ -202,44 +257,43 @@ export default function App() {
             )}
           </div>
 
-          {/* Zone 3: Demo & Reset controls */}
           <div className="flex items-center gap-2 shrink-0">
             {!confirmReset ? (
               <>
                 <button
                   type="button"
                   onClick={handleLoadDemo}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-teal-600 hover:bg-teal-700 text-white transition-colors whitespace-nowrap min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-teal-700 hover:bg-teal-800 text-white transition-colors whitespace-nowrap min-h-[44px] sm:min-h-[38px]"
                 >
-                  <UserCheck className="w-3.5 h-3.5" />
+                  <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Load demo student</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap min-h-[44px] sm:min-h-[38px]"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">Reset my data</span>
                   <span className="sm:hidden">Reset</span>
                 </button>
               </>
             ) : (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap">
+              <div className="flex items-center gap-2" role="alert">
+                <span className="text-xs font-medium text-amber-800 dark:text-amber-300 whitespace-nowrap">
                   Clear local data?
                 </span>
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="px-2.5 py-1.5 rounded-md text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded-md text-xs font-medium bg-amber-700 hover:bg-amber-800 text-white whitespace-nowrap min-h-[44px] sm:min-h-[34px]"
                 >
                   Confirm reset
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="px-2.5 py-1.5 rounded-md text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded-md text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 whitespace-nowrap min-h-[44px] sm:min-h-[34px]"
                 >
                   Cancel
                 </button>
@@ -248,111 +302,144 @@ export default function App() {
           </div>
         </header>
 
-        {/* Main Viewport */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 max-w-6xl w-full mx-auto">
-          {activeTab === "college" ? (
-            <CollegeView />
-          ) : needsOnboarding || editingProfile ? (
-            <OnboardingView
-              profile={state.profile}
-              onSaveProfile={updateProfile}
-              onLoadDemo={handleLoadDemo}
-              isEditing={editingProfile && !needsOnboarding}
-              onDoneEditing={() => setEditingProfile(false)}
-            />
-          ) : activeTab === "dashboard" ? (
-            <DashboardView
-              state={state}
-              metrics={metrics}
-              skillGaps={skillGaps}
-              nextActions={nextActions}
-              onNavigate={handleNavigate}
-              onEditProfile={() => setEditingProfile(true)}
-            />
-          ) : activeTab === "skills" ? (
-            <SkillsView
-              targetRole={state.profile.targetRole}
-              skillScore={metrics.skillScore}
-              skillGaps={skillGaps}
-              onRateSkill={setSkillLevel}
-              onNavigate={handleNavigate}
-            />
-          ) : activeTab === "roadmap" ? (
-            <RoadmapView
-              profile={state.profile}
-              skillGaps={skillGaps}
-              readinessScore={metrics.readiness}
-              stage={metrics.stage}
-              roadmap={state.roadmap}
-              onSaveRoadmap={setRoadmap}
-            />
-          ) : activeTab === "role-fit" ? (
-            <RoleFitView
-              currentRole={state.profile.targetRole}
-              roleFits={roleFits}
-              onSwitchRole={(role: TargetRole) => setTargetRole(role)}
-              onNavigate={handleNavigate}
-            />
-          ) : activeTab === "resume" ? (
-            <ResumeView
-              targetRole={state.profile.targetRole as TargetRole}
-              resumeText={state.resumeText}
-              resumeReview={state.resumeReview}
-              weakestSkills={weakestSkills}
-              strongSkills={strongSkills}
-              onSaveDraft={saveResumeText}
-              onSaveReview={saveResumeReview}
-            />
-          ) : activeTab === "interview" ? (
-            <InterviewView
-              targetRole={state.profile.targetRole as TargetRole}
-              year={state.profile.year}
-              weakestSkills={weakestSkills}
-              interviewAverage={interviewAverage}
-              history={state.interviewHistory}
-              onSaveAttempt={addInterviewAttempt}
-            />
-          ) : null}
+        {/* Main Content Landmark & Tabpanel */}
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 max-w-6xl w-full mx-auto flex flex-col justify-between"
+        >
+          <div
+            role="tabpanel"
+            id={`panel-${activeTab}`}
+            aria-labelledby={`tab-${activeTab}`}
+            tabIndex={0}
+          >
+            {activeTab === "college" ? (
+              <Suspense
+                fallback={
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1B2E] p-8 text-sm text-slate-700 dark:text-slate-300"
+                  >
+                    Loading College View...
+                  </div>
+                }
+              >
+                <CollegeView />
+              </Suspense>
+            ) : (activeTab === "dashboard" && needsOnboarding) || editingProfile ? (
+              <OnboardingView
+                profile={state.profile}
+                onSaveProfile={updateProfile}
+                onLoadDemo={handleLoadDemo}
+                isEditing={editingProfile && !needsOnboarding}
+                onDoneEditing={() => setEditingProfile(false)}
+              />
+            ) : activeTab === "dashboard" ? (
+              <DashboardView
+                state={state}
+                metrics={metrics}
+                skillGaps={skillGaps}
+                nextActions={nextActions}
+                onNavigate={handleNavigate}
+                onEditProfile={() => setEditingProfile(true)}
+              />
+            ) : activeTab === "skills" ? (
+              <SkillsView
+                targetRole={effectiveRole}
+                skillScore={metrics.skillScore}
+                skillGaps={skillGaps}
+                onRateSkill={setSkillLevel}
+                onNavigate={handleNavigate}
+              />
+            ) : activeTab === "roadmap" ? (
+              <RoadmapView
+                profile={{ ...state.profile, targetRole: effectiveRole }}
+                skillGaps={skillGaps}
+                readinessScore={metrics.readiness}
+                stage={metrics.stage}
+                roadmap={state.roadmap}
+                onSaveRoadmap={setRoadmap}
+              />
+            ) : activeTab === "role-fit" ? (
+              <RoleFitView
+                currentRole={state.profile.targetRole}
+                roleFits={roleFits}
+                onSwitchRole={(role: TargetRole) => setTargetRole(role)}
+                onNavigate={handleNavigate}
+              />
+            ) : activeTab === "resume" ? (
+              <ResumeView
+                targetRole={effectiveRole}
+                resumeText={state.resumeText}
+                resumeReview={state.resumeReview}
+                weakestSkills={weakestSkills}
+                strongSkills={strongSkills}
+                onSaveDraft={saveResumeText}
+                onSaveReview={saveResumeReview}
+              />
+            ) : activeTab === "interview" ? (
+              <InterviewView
+                targetRole={effectiveRole}
+                year={state.profile.year}
+                weakestSkills={weakestSkills}
+                interviewAverage={interviewAverage}
+                history={state.interviewHistory}
+                onSaveAttempt={addInterviewAttempt}
+              />
+            ) : null}
+          </div>
 
-          {/* Mobile/Tablet Disclaimer Footer */}
-          <footer className="mt-10 pt-4 border-t border-slate-200/80 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 lg:hidden">
-            CareerOS guidance is a planning aid, not a guarantee of hiring outcomes.
+          <footer className="mt-10 pt-4 border-t border-slate-200/80 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+            CareerOS guidance is a planning aid and does not guarantee hiring or placement outcomes.
           </footer>
         </main>
       </div>
 
-      {/* Mobile Scrollable Bottom Tab Bar (under 15% viewport height) */}
-      <nav
-        aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B192C]/95 backdrop-blur-sm overflow-x-auto"
-      >
-        <div className="flex items-center px-2 py-1.5 gap-1 min-w-max">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id && !editingProfile;
-            const isLocked = needsOnboarding && item.id !== "dashboard" && item.id !== "college";
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavigate(item.id)}
-                disabled={isLocked}
-                aria-current={isActive ? "page" : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 min-h-[44px] ${
-                  isActive
-                    ? "bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300"
-                    : isLocked
-                    ? "text-slate-400 dark:text-slate-600"
-                    : "text-slate-600 dark:text-slate-300"
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Mobile Scrollable Bottom Tab Bar */}
+      {!isDesktop && (
+        <nav
+          aria-label="Mobile workspace navigation"
+          className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B192C]/95 backdrop-blur-sm overflow-x-auto"
+        >
+          <div
+            role="tablist"
+            aria-label="CareerOS sections"
+            aria-orientation="horizontal"
+            className="flex items-center px-2 py-1.5 gap-1 min-w-max"
+          >
+            {NAV_ITEMS.map((item, idx) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  ref={(el) => {
+                    tabRefs.current[item.id] = el;
+                  }}
+                  id={`tab-${item.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`panel-${item.id}`}
+                  tabIndex={isActive ? 0 : -1}
+                  onClick={() => handleNavigate(item.id)}
+                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                  className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 min-h-[44px] min-w-[44px] ${
+                    isActive
+                      ? "bg-teal-50 dark:bg-teal-950/70 text-teal-900 dark:text-teal-200"
+                      : "text-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

@@ -1,13 +1,21 @@
+/**
+ * Unified Student State Hook (useCareerStore)
+ *
+ * Manages localStorage persistence for the active student profile and derives
+ * readiness metrics, skill gaps, role fits, and next actions using pure functions
+ * from src/logic/careerLogic.ts.
+ */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { DEMO_STUDENT_STATE, INITIAL_EMPTY_STATE } from "../data/careerData";
 import {
+  computeAllSkillItems,
   computeInterviewAverage,
   computeNextActions,
+  computePrioritySkillGaps,
   computeReadinessMetrics,
   computeRoleFits,
-  computeSkillGaps,
-  DEMO_STUDENT_STATE,
-  INITIAL_EMPTY_STATE,
-} from "../data/rolesAndSkills";
+  sanitizeUserText,
+} from "../logic/careerLogic";
 import type {
   CareerState,
   HistoryPoint,
@@ -89,6 +97,9 @@ function appendHistorySnapshot(
   return [...prevState.progressHistory, point].slice(-20);
 }
 
+/**
+ * Provides the unified CareerOS student state and state-mutation handlers.
+ */
 export function useCareerStore() {
   const [state, setState] = useState<CareerState>(loadInitialState);
 
@@ -102,21 +113,21 @@ export function useCareerStore() {
 
   const metrics = useMemo(() => computeReadinessMetrics(state), [state]);
   const skillGaps = useMemo(
-    () => computeSkillGaps(state.profile.targetRole, state.skillLevels),
+    () => computeAllSkillItems(state.profile.targetRole, state.skillLevels),
+    [state.profile.targetRole, state.skillLevels]
+  );
+  const priorityGaps = useMemo(
+    () => computePrioritySkillGaps(state.profile.targetRole, state.skillLevels),
     [state.profile.targetRole, state.skillLevels]
   );
   const roleFits = useMemo(() => computeRoleFits(state.skillLevels), [state.skillLevels]);
   const nextActions = useMemo(() => computeNextActions(state), [state]);
-  const interviewAverage = useMemo(() => computeInterviewAverage(state), [state]);
-
-  const weakestSkills = useMemo(
-    () =>
-      skillGaps
-        .filter((g) => g.gapScore > 0)
-        .slice(0, 4)
-        .map((g) => g.name),
-    [skillGaps]
+  const interviewAverage = useMemo(
+    () => computeInterviewAverage(state.interviewHistory),
+    [state.interviewHistory]
   );
+
+  const weakestSkills = useMemo(() => priorityGaps.slice(0, 4).map((g) => g.name), [priorityGaps]);
 
   const strongSkills = useMemo(
     () =>
@@ -128,12 +139,18 @@ export function useCareerStore() {
 
   const updateProfile = useCallback((patch: Partial<StudentProfile>, eventLabel?: string) => {
     setState((prev) => {
+      const sanitizedPatch: Partial<StudentProfile> = {
+        ...patch,
+        ...(patch.name !== undefined ? { name: sanitizeUserText(patch.name) } : {}),
+        ...(patch.interests !== undefined ? { interests: sanitizeUserText(patch.interests) } : {}),
+      };
       const nextProfile: StudentProfile = {
         ...prev.profile,
-        ...patch,
+        ...sanitizedPatch,
       };
       const roleChanged =
-        patch.targetRole !== undefined && patch.targetRole !== prev.profile.targetRole;
+        sanitizedPatch.targetRole !== undefined &&
+        sanitizedPatch.targetRole !== prev.profile.targetRole;
       const nextState: CareerState = {
         ...prev,
         profile: nextProfile,
@@ -155,10 +172,7 @@ export function useCareerStore() {
 
   const setTargetRole = useCallback(
     (role: TargetRole) => {
-      updateProfile(
-        { targetRole: role, onboardingComplete: true },
-        `Target role set to ${role}`
-      );
+      updateProfile({ targetRole: role, onboardingComplete: true }, `Target role set to ${role}`);
     },
     [updateProfile]
   );
@@ -197,10 +211,11 @@ export function useCareerStore() {
   }, []);
 
   const saveResumeReview = useCallback((resumeText: string, review: ResumeReviewResult) => {
+    const cleanText = sanitizeUserText(resumeText);
     setState((prev) => {
       const nextState: CareerState = {
         ...prev,
-        resumeText,
+        resumeText: cleanText,
         resumeReview: review,
       };
       return {
